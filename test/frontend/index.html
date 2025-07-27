@@ -1,0 +1,156 @@
+﻿<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Fingerprint Enrollment System</title>
+    <link
+      rel="stylesheet"
+      href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css"
+    />
+    <style>
+      body {
+        background-color: #f8f9fa;
+      }
+      .container {
+        max-width: 800px;
+        margin-top: 2rem;
+      }
+      .workflow-step {
+        display: none;
+      }
+      .workflow-step.active {
+        display: block;
+      }
+      #capture-area {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 20px;
+      }
+      /* NEW: Styles for the finger indicator */
+      #finger-indicator {
+        width: 150px;
+        height: 350px;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+      }
+      #finger-indicator img {
+        max-width: 100%;
+        max-height: 100%;
+      }
+      #fingerprint-display {
+        width: 300px;
+        height: 350px;
+        border: 2px dashed #ccc;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        background-color: #fff;
+      }
+      #fingerprint-display img {
+        width: 100%;
+        height: 100%;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container card">
+      <div class="card-body">
+        <h1 class="card-title text-center mb-4">
+          Fingerprint Enrollment & Verification
+        </h1>
+
+        <div id="status-message" class="alert alert-info" role="alert">
+          Welcome! Please create a new user or select one to start verification.
+        </div>
+
+        <div id="user-management-section">
+          <div class="row">
+            <div class="col-md-6 border-right">
+              <h5>Create New User</h5>
+              <form id="new-user-form">
+                <div class="form-group">
+                  <label for="name">Name</label>
+                  <input type="text" class="form-control" id="name" required />
+                </div>
+                <div class="form-group">
+                  <label for="dob">Date of Birth</label>
+                  <input type="date" class="form-control" id="dob" required />
+                </div>
+                <div class="form-group">
+                  <label for="gender">Gender</label>
+                  <select class="form-control" id="gender" required>
+                    <option value="">Select...</option>
+                    <option value="Male">Male</option>
+                    <option value="Female">Female</option>
+                  </select>
+                </div>
+                <button type="submit" class="btn btn-primary btn-block">
+                  Create User & Start Enrollment
+                </button>
+              </form>
+            </div>
+            <div class="col-md-6">
+              <h5>Verify Existing User</h5>
+              <div class="form-group">
+                <label for="user-list">Select User</label>
+                <select id="user-list" class="form-control"></select>
+              </div>
+              <button
+                id="start-verification-btn"
+                class="btn btn-success btn-block"
+                disabled
+              >
+                Verify Selected User
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div id="workflow-container" class="mt-4">
+          <div id="reader-selection-step" class="workflow-step">
+            <h5>Step 1: Select Fingerprint Reader</h5>
+            <div class="form-group">
+              <select id="reader-select" class="form-control"></select>
+            </div>
+            <button id="refresh-readers-btn" class="btn btn-secondary">
+              Refresh List
+            </button>
+          </div>
+
+          <div id="capture-step" class="workflow-step">
+            <h5 id="capture-title">Scan Finger</h5>
+            <!-- Area containing both indicator and fingerprint display -->
+            <div id="capture-area">
+              <!-- NEW: Div for the finger indicator image -->
+              <div id="finger-indicator">
+                <!-- Image will be injected by JavaScript -->
+              </div>
+              <div id="fingerprint-display">
+                <span>Image will appear here</span>
+              </div>
+            </div>
+            <input
+              type="text"
+              id="quality-display"
+              class="form-control text-center mt-2"
+              placeholder="Scan Quality"
+              readonly
+            />
+            <button id="stop-capture-btn" class="btn btn-danger mt-2">
+              Stop Capture
+            </button>
+          </div>
+        </div>
+        <button id="reset-btn" class="btn btn-warning mt-3">Reset</button>
+      </div>
+    </div>
+
+    <!-- SDK and App Scripts -->
+    <script src="finger-print-helper/es6-shim.js"></script>
+    <script src="finger-print-helper/websdk.client.bundle.min.js"></script>
+    <script src="finger-print-helper/fingerprint.sdk.min.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

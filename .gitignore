@@ -1,0 +1,4 @@
+.env
+test/node/.env
+test/node/node_modules
+test/backend/venv
