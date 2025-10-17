@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Biometric Fingerprint Capture</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .status-box {
+            transition: all 0.3s ease-in-out;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 flex items-center justify-center min-h-screen">
+
+    <div class="w-full max-w-md mx-auto bg-white rounded-xl shadow-lg p-8">
+        <div class="flex flex-col items-center">
+            <h1 class="text-2xl font-bold text-gray-800 mb-2">Biometric Verification</h1>
+            <p class="text-gray-500 mb-6">Place your finger on the scanner when prompted.</p>
+
+            <!-- Status Display -->
+            <div id="statusBox" class="status-box w-full p-4 mb-6 text-center rounded-lg bg-gray-100 text-gray-600 font-medium">
+                Connecting to scanner agent...
+            </div>
+
+            <!-- Fingerprint Icon -->
+            <div class="mb-6">
+                <svg id="fingerprintIcon" class="w-24 h-24 text-gray-300 transition-colors duration-300" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M7.864 4.243A7.5 7.5 0 0119.5 12c0 2.92-.936 5.59-2.504 7.627l-1.51-1.51A5.988 5.988 0 0018 12a6 6 0 00-6-6c-1.433 0-2.75.508-3.766 1.342l-1.378-1.378A7.5 7.5 0 017.864 4.243zM12 18a6 6 0 006-6c0-1.433-.508-2.75-1.342-3.766l-1.378-1.378A7.5 7.5 0 004.5 12c0 2.92.936 5.59 2.504 7.627l1.51-1.51A5.988 5.988 0 016 12a6 6 0 016 6z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 12a3 3 0 100-6 3 3 0 000 6z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 21a9 9 0 100-18 9 9 0 000 18z" />
+                </svg>
+            </div>
+
+            <!-- Action Button -->
+            <button id="scanButton" class="w-full bg-blue-600 text-white font-bold py-3 px-4 rounded-lg hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:bg-gray-400 disabled:cursor-not-allowed transition-all duration-300">
+                Start Scan
+            </button>
+
+            <!-- Result Display -->
+            <div id="resultContainer" class="w-full mt-6 hidden">
+                <h3 class="text-lg font-semibold text-gray-700">Captured Biometric Template:</h3>
+                <pre id="resultPre" class="w-full bg-gray-900 text-green-400 text-xs rounded-md p-4 mt-2 break-words whitespace-pre-wrap"></pre>
+                 <button id="copyButton" class="w-full mt-2 bg-gray-200 text-gray-700 font-bold py-2 px-4 rounded-lg hover:bg-gray-300 focus:outline-none">Copy Template</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Get references to our HTML elements
+        const statusBox = document.getElementById('statusBox');
+        const scanButton = document.getElementById('scanButton');
+        const fingerprintIcon = document.getElementById('fingerprintIcon');
+        const resultContainer = document.getElementById('resultContainer');
+        const resultPre = document.getElementById('resultPre');
+        const copyButton = document.getElementById('copyButton');
+
+        // --- WebSocket Connection ---
+        // This is the core of the frontend logic. It tries to connect to the 
+        // client-side agent that is listening on the user's machine.
+        // The standard for local WebSocket servers is to use "ws://" (not "wss://").
+        const WEBSOCKET_URI = "ws://localhost:9001";
+        let socket;
+
+        function connectWebSocket() {
+            console.log("Attempting to connect to WebSocket agent...");
+            scanButton.disabled = true; // Disable button until connection is successful
+
+            try {
+                socket = new WebSocket(WEBSOCKET_URI);
+
+                // --- WebSocket Event Handlers ---
+
+                socket.onopen = function() {
+                    console.log("WebSocket connection established.");
+                    updateStatus("Ready to scan", "text-green-700", "bg-green-100");
+                    scanButton.disabled = false;
+                    fingerprintIcon.classList.remove('text-gray-300');
+                    fingerprintIcon.classList.add('text-blue-500');
+                };
+
+                socket.onclose = function(event) {
+                    console.log("WebSocket connection closed.", event);
+                    updateStatus("Scanner agent disconnected. Please restart the agent.", "text-red-700", "bg-red-100");
+                    scanButton.disabled = true;
+                    fingerprintIcon.classList.remove('text-blue-500', 'text-green-500', 'text-yellow-500');
+                    fingerprintIcon.classList.add('text-gray-300');
+                };
+
+                socket.onerror = function(error) {
+                    console.error("WebSocket Error:", error);
+                    updateStatus("Connection to agent failed. Is it installed and running?", "text-red-700", "bg-red-100");
+                    scanButton.disabled = true;
+                };
+
+                // This handler is triggered when a message is received from the agent
+                socket.onmessage = function(event) {
+                    try {
+                        const data = JSON.parse(event.data);
+                        console.log("Received data from agent:", data);
+
+                        // The agent sends structured messages. We check the 'status' field.
+                        switch (data.status) {
+                            case 'prompt':
+                                // The agent is prompting the user to do something
+                                updateStatus(data.message, "text-yellow-700", "bg-yellow-100");
+                                fingerprintIcon.classList.add('text-yellow-500');
+                                break;
+                            case 'success':
+                                // The agent successfully captured the fingerprint
+                                updateStatus("Scan Successful!", "text-green-700", "bg-green-100");
+                                fingerprintIcon.classList.remove('text-yellow-500');
+                                fingerprintIcon.classList.add('text-green-500');
+                                displayResult(data.template);
+                                scanButton.disabled = false;
+                                break;
+                            case 'error':
+                                // An error occurred during the scan
+                                updateStatus(data.message, "text-red-700", "bg-red-100");
+                                fingerprintIcon.classList.remove('text-yellow-500', 'text-green-500');
+                                scanButton.disabled = false;
+                                break;
+                        }
+                    } catch (e) {
+                        console.error("Failed to parse message from agent:", event.data);
+                    }
+                };
+
+            } catch (e) {
+                console.error("Failed to create WebSocket:", e);
+                updateStatus("Could not create WebSocket. Is your browser compatible?", "text-red-700", "bg-red-100");
+            }
+        }
+
+        // --- UI Helper Functions ---
+
+        function updateStatus(message, textColor, bgColor) {
+            statusBox.textContent = message;
+            // Reset classes
+            statusBox.className = 'status-box w-full p-4 mb-6 text-center rounded-lg';
+            // Add new classes
+            statusBox.classList.add(textColor, bgColor);
+        }
+
+        function displayResult(template) {
+            resultPre.textContent = template;
+            resultContainer.classList.remove('hidden');
+        }
+
+        // --- Event Listeners ---
+
+        scanButton.addEventListener('click', () => {
+            if (socket && socket.readyState === WebSocket.OPEN) {
+                // Send a command to the agent to start the scanning process
+                const command = { command: 'scan' };
+                socket.send(JSON.stringify(command));
+                
+                updateStatus("Waiting for scanner...", "text-blue-700", "bg-blue-100");
+                scanButton.disabled = true; // Disable button during scan
+                resultContainer.classList.add('hidden'); // Hide previous results
+                fingerprintIcon.classList.remove('text-green-500');
+            } else {
+                updateStatus("Not connected to agent. Retrying...", "text-red-700", "bg-red-100");
+                connectWebSocket(); // Attempt to reconnect if the button is clicked while disconnected
+            }
+        });
+        
+        copyButton.addEventListener('click', () => {
+            const templateText = resultPre.textContent;
+            // Use the older `execCommand` for broader compatibility in sandboxed environments
+            const textArea = document.createElement("textarea");
+            textArea.value = templateText;
+            document.body.appendChild(textArea);
+            textArea.select();
+            try {
+                document.execCommand('copy');
+                copyButton.textContent = 'Copied!';
+                setTimeout(() => { copyButton.textContent = 'Copy Template'; }, 2000);
+            } catch (err) {
+                console.error('Fallback: Oops, unable to copy', err);
+            }
+            document.body.removeChild(textArea);
+        });
+
+        // --- Initialisation ---
+        // Start the WebSocket connection when the page loads
+        document.addEventListener('DOMContentLoaded', connectWebSocket);
+
+    </script>
+</body>
+</html>

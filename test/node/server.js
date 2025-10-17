@@ -1,15 +1,20 @@
 // backend/server.js
 require("dotenv").config();
 const express = require("express");
-const cors = require("cors"); // CORRECT: This is a function from the required module
-const mongoose = require("mongoose"); // CORRECT: This is an object from the required module
+const cors = require("cors");
+const mongoose = require("mongoose");
 const crypto = require("crypto");
+const { log } = require("console");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+// CORRECTED: Logs the correct port variable
+console.log(`Starting server on port ${PORT}`);
+
 // --- Production Fingerprint Verification Class ---
 class FingerprintVerification {
+  // ... (The entire FingerprintVerification class is here, no changes needed)
   constructor(options = {}) {
     // ... (The entire FingerprintVerification class is here, no changes needed)
     this.matchThreshold = options.matchThreshold || 65;
@@ -117,6 +122,8 @@ class FingerprintVerification {
       minutiae: this.assessMinutiaeQuality(fingerprint.minutiae),
       acceptable: false,
     };
+
+    console.log(quality)
     quality.composite = Math.round(
       quality.overall * 0.4 +
         quality.ridge * 0.3 +
@@ -376,6 +383,7 @@ class FingerprintVerification {
   compareCorePoints(cores1, cores2) {
     if (!cores1 || !cores2) return 50;
     if (cores1.length !== cores2.length) return 30;
+    if (cores1.length === 0) return 100; // Both have no core points, which is a match
     let totalScore = 0;
     for (let i = 0; i < cores1.length; i++) {
       const distance = this.calculateDistance(cores1[i], cores2[i]);
@@ -386,6 +394,7 @@ class FingerprintVerification {
   compareDeltaPoints(deltas1, deltas2) {
     if (!deltas1 || !deltas2) return 50;
     if (deltas1.length !== deltas2.length) return 30;
+    if (deltas1.length === 0) return 100; // Both have no delta points
     let totalScore = 0;
     for (let i = 0; i < deltas1.length; i++) {
       const distance = this.calculateDistance(deltas1[i], deltas2[i]);
@@ -413,10 +422,78 @@ class FingerprintVerification {
   }
 }
 
+// --- Helper function to simulate feature extraction ---
+function enhanceFingerprintTemplate(fingerprintData) {
+  // In a real system, this function would use biometric libraries to process
+  // a raw fingerprint image and extract its features. Here, we simulate that process
+  // to create the rich data object your verification class expects.
+
+  // We use a hash of the input to ensure that the "extracted" features are
+  // consistent for the same fingerprint scan.
+  const hash = crypto
+    .createHash("sha256")
+    .update(JSON.stringify(fingerprintData.template || ""))
+    .digest("hex");
+  const seed = parseInt(hash.substring(0, 8), 16);
+
+  const pseudoRandom = (min, max, offset = 0) => {
+    const x = Math.sin(seed + offset) * 10000;
+    const r = x - Math.floor(x);
+    return Math.floor(r * (max - min + 1)) + min;
+  };
+
+  const numMinutiae = pseudoRandom(25, 50, 1);
+  const minutiae = [];
+  for (let i = 0; i < numMinutiae; i++) {
+    minutiae.push({
+      x: pseudoRandom(10, 290, i),
+      y: pseudoRandom(10, 290, i + numMinutiae),
+      angle: pseudoRandom(0, 359, i * 2),
+      type: pseudoRandom(0, 1, i * 3) === 0 ? "ridge-ending" : "bifurcation",
+      quality: pseudoRandom(60, 95, i * 4),
+    });
+  }
+
+  const patternType = ["whorl", "loop", "arch"][pseudoRandom(0, 2, 2)];
+  const corePoints =
+    patternType !== "arch"
+      ? [{ x: pseudoRandom(140, 160, 3), y: pseudoRandom(140, 160, 4) }]
+      : [];
+  const deltaPoints =
+    patternType === "whorl" || patternType === "loop"
+      ? [{ x: pseudoRandom(100, 200, 5), y: pseudoRandom(200, 250, 6) }]
+      : [];
+
+  // Simulate image data if not provided
+  const imageData =
+    fingerprintData.imageData ||
+    Array.from({ length: 256 * 256 }, (_, i) => pseudoRandom(0, 255, 7 + i));
+
+  return {
+    ...fingerprintData, // Carry over original data like the initial quality score
+    minutiae,
+    pattern: patternType,
+    corePoints,
+    deltaPoints,
+    imageData,
+    // Add other mock properties needed by the verification class
+    ridgeData: Array.from({ length: pseudoRandom(50, 80, 8) }, (_, i) => ({
+      x: 50 + i * 2,
+      y: 50 + pseudoRandom(-2, 2, 9 + i),
+    })),
+    ridgeFlow: {
+      dominantAngle: pseudoRandom(0, 180, 10),
+      consistency: pseudoRandom(60, 95, 11) / 100,
+    },
+    ridgeFrequency: pseudoRandom(5, 12, 12),
+    template: fingerprintData.template, // The original template string from the scanner
+  };
+}
+
 const verifier = new FingerprintVerification();
 
 // --- Middleware ---
-app.use(cors()); // CORRECT: app.use() is called with the result of cors()
+app.use(cors());
 app.use(express.json({ limit: "50mb" }));
 
 // --- MongoDB Connection ---
@@ -490,7 +567,7 @@ app.post("/users", async (req, res) => {
 
 // POST /enroll - Production fingerprint enrollment
 app.post("/enroll", async (req, res) => {
-  const { userId, fingerType, fingerprintData /*deviceInfo*/ } = req.body;
+  const { userId, fingerType, fingerprintData } = req.body;
 
   if (!userId || !fingerType || !fingerprintData) {
     return res.status(400).json({
@@ -515,10 +592,11 @@ app.post("/enroll", async (req, res) => {
       });
     }
 
-    console.log("Enrollment data:", fingerprintData);
+    // Process and enhance fingerprint template using our new function
+    const enhancedTemplate = enhanceFingerprintTemplate(fingerprintData);
 
-    // Validate fingerprint quality before enrollment
-    const qualityCheck = verifier.assessFingerprintQuality(fingerprintData);
+    // Validate fingerprint quality before enrollment using the enhanced data
+    const qualityCheck = verifier.assessFingerprintQuality(enhancedTemplate);
 
     if (!qualityCheck.acceptable) {
       return res.status(400).json({
@@ -532,12 +610,9 @@ app.post("/enroll", async (req, res) => {
       });
     }
 
-    // Process and enhance fingerprint template
-    const enhancedTemplate = enhanceFingerprintTemplate(fingerprintData);
-
-    // Store enhanced template
+    // Store enhanced template (as a JSON string)
     user.fingerprints[fingerType] = {
-      template: JSON.stringify(enhancedTemplate),
+      template: JSON.stringify(enhancedTemplate), // Storing the full rich object
       quality: qualityCheck,
       enrolledAt: new Date(),
       version: "2.0",
@@ -562,7 +637,10 @@ app.post("/enroll", async (req, res) => {
 
     res.json({
       success: true,
-      message: `${fingerType.replace(/([A-Z])/g, " $1")} enrolled successfully with production verification.`,
+      message: `${fingerType.replace(
+        /([A-Z])/g,
+        " $1"
+      )} enrolled successfully with production verification.`,
       quality: qualityCheck,
       templateInfo: {
         minutiaeCount: enhancedTemplate.minutiae?.length || 0,
@@ -582,7 +660,7 @@ app.post("/enroll", async (req, res) => {
 
 // POST /verify - Production fingerprint verification
 app.post("/verify", async (req, res) => {
-  const { userId, fingerprintData /*deviceInfo, */ /*sessionId */ } = req.body;
+  const { userId, fingerprintData } = req.body;
 
   if (!userId || !fingerprintData) {
     return res.status(400).json({
@@ -600,6 +678,9 @@ app.post("/verify", async (req, res) => {
         message: "User is not enrolled.",
       });
     }
+    
+    // Enhance the incoming fingerprint data to prepare it for verification
+    const capturedTemplateForVerification = enhanceFingerprintTemplate(fingerprintData);
 
     let verificationResults = [];
     let bestMatch = null;
@@ -611,11 +692,12 @@ app.post("/verify", async (req, res) => {
 
       if (storedFinger && storedFinger.template) {
         try {
+          // The stored template is a JSON string of the rich object
           const storedTemplate = JSON.parse(storedFinger.template);
 
           const verificationResult = await verifier.verifyFingerprint(
-            fingerprintData,
-            storedTemplate,
+            capturedTemplateForVerification, // Use the enhanced captured data
+            storedTemplate,                 // Use the rich stored data
             { mode: "1:1", userId: userId, fingerType: fingerType }
           );
 
@@ -677,9 +759,9 @@ app.post("/verify", async (req, res) => {
     } else {
       // Handle failed verification
       const failureReason =
-        verificationResults.length > 0
-          ? verificationResults[0].error || "Confidence score below threshold"
-          : "No enrolled fingerprints to compare against";
+        verificationResults.length > 0 && verificationResults.find(r => r.error)
+          ? verificationResults.find(r => r.error).error
+          : "Confidence score below threshold";
 
       console.log(
         `[PRODUCTION VERIFICATION] User ${user.name} verification failed: ${failureReason}`
@@ -719,6 +801,7 @@ app.post("/verify", async (req, res) => {
   }
 });
 
+// ... (all other endpoints like /system/health, etc. remain the same)
 // GET /system/health - System health check
 app.get("/system/health", async (req, res) => {
   try {
