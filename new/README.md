@@ -1,43 +1,146 @@
-npm init -y
+Download Client Lite
+https://crossmatch.hid.gl/lite-client/
 
-npm install --global --production windows-build-tools
+# Download and install NBIS (Linux/Unix)
 
-Download Visual Studio: https://visualstudio.microsoft.com/downloads/
+# Clone from GitHub mirror
 
-Download Python: https://www.python.org/downloads/windows/
+git clone https://github.com/lessandro/nbis.git
+cd nbis
 
-npm config set msvs_version 2022
+# Or download the specific release
 
-Press windows, search for "Developer Command Prompt for VS 2022"
+wget https://github.com/lessandro/nbis/archive/refs/heads/master.zip
+unzip master.zip
+cd nbis-master
 
-Then open as admin
+# Navigate to the NBIS directory
 
-# Install the C++ Build Tools and SDK while installing the Visual Studio Installer
+cd nbis # or whatever directory name
 
-Step 1: Open the Visual Studio Installer
-Click the Start Menu.
-Type Visual Studio Installer and open it.
-You will see your installed version, "Visual Studio Community 2022 Preview". Find it and click the "Modify" button.
-Step 2: Install the C++ Build Tools and SDK
-The installer will open. Click on the "Individual components" tab at the top.
-In the search bar, type MSVC.
-Find the latest C++ build tools. It will be named something like "MSVC v143 - VS 2022 C++ x64/x86 build tools (Latest)". Check the box next to it.
-In the search bar, now type SDK.
-Find the latest Windows SDK. It will be named something like "Windows 11 SDK (10.0.22621.0)". Check the box next to it.
-Your screen should look similar to this (versions might be slightly different):
-Click the "Modify" button in the bottom right corner. The installer will now download and install these specific, missing components.
+# Create the directory and set permissions
 
-# Add Windows SDK
+sudo mkdir -p /usr/local/nbis
+sudo chown $USER:$USER /usr/local/nbis
 
-Step 1: Open the Visual Studio Installer Again
-Click the Start Menu.
-Type Visual Studio Installer and open it.
-Find your "Visual Studio Community 2022 Preview" installation and click the "Modify" button.
-Step 2: Add the Windows SDK Component
-The installer will open. Click on the "Individual components" tab at the top.
-Scroll down or use the search bar to find the section titled "SDKs, libraries, and frameworks".
-Find the latest Windows SDK in the list. It will be named something like "Windows 11 SDK (10.0.22621.0)" or "Windows 10 SDK".
-Check the box next to the latest version.
-Click the "Modify" button in the bottom right corner. The installer will download and add the Windows SDK to your Visual Studio installation.
+# Or run setup with directory creation
 
-npm install express cors mongoose dotenv uareu-node socket.io
+sudo ./setup.sh /usr/local/nbis --create
+
+# Install build essentials
+
+sudo apt-get update
+sudo apt-get install -y build-essential gcc make
+
+# Install X11 libraries (required for NBIS)
+
+sudo apt-get install -y libx11-dev
+
+# Install other dependencies
+
+sudo apt-get install -y cmake libc6-dev libc6-dev-i386 g++-multilib
+
+# From the nbis directory you're currently in
+
+pwd # Should show: /mnt/c/vm/server/\_\_fing/new/backend/nbis
+
+# Option 1: Install to custom directory with all options
+
+sudo ./setup.sh /usr/local/nbis --64
+
+# Option 2: If you want standard libraries included
+
+sudo ./setup.sh /usr/local/nbis --STDLIBS --64
+
+# If on 32-bit system, replace --64 with --32
+
+sudo apt-get install -y cmake
+
+cd to nbis
+
+make config
+
+make it
+
+# Stop the current build (Ctrl+C if still running)
+
+# Go to nbis root directory
+
+cd /mnt/c/vm/server/\_\_fing/new/backend/nbis
+
+# Clean everything
+
+make clean
+
+# Build ONLY the components you need
+
+# Step 1: Build common libraries
+
+cd commonnbis
+make
+cd ..
+
+# Step 2: Build mindtct
+
+cd mindtct
+make
+cd ..
+
+# Step 3: Build bozorth3
+
+cd bozorth3
+make
+cd ..
+
+# Step 4: Install binaries
+
+sudo mkdir -p /usr/local/nbis/bin
+sudo cp mindtct/bin/mindtct /usr/local/nbis/bin/
+sudo cp bozorth3/bin/bozorth3 /usr/local/nbis/bin/
+
+# Step 5: Make executable
+
+sudo chmod +x /usr/local/nbis/bin/mindtct
+sudo chmod +x /usr/local/nbis/bin/bozorth3
+
+# Step 6: Add to PATH
+
+export PATH=$PATH:/usr/local/nbis/bin
+echo 'export PATH=$PATH:/usr/local/nbis/bin' >> ~/.bashrc
+source ~/.bashrc
+
+# Step 7: Verify
+
+mindtct
+bozorth3
+
+<!-- # Install
+
+sudo make install LIBNBIS=/usr/local/nbis
+
+if an2k error occurs
+cd nbis/an2k/src/bin/histogen
+
+# Edit the chkfile.c file to fix the multiple definition
+
+sed -i 's/^HISTO_HEAD \*histo_head;/extern HISTO_HEAD \*histo_head;/g' chkfile.c
+
+# Go back and rebuild
+
+cd /mnt/c/vm/server/\_\_fing/new/backend/nbis
+make it
+
+# Verify
+
+which mindtct
+which bozorth3
+mindtct
+bozorth3 -->
+
+<!-- # Make the entire NBIS installation
+
+sudo make it
+
+# Install the compiled binaries
+
+sudo make install LIBNBIS=/usr/local/nbis -->

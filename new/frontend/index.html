@@ -1,201 +1,665 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <title>Fingerprint Enrollment System</title>
-    <!-- Bootstrap for styling -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Fingerprint Enrollment & Verification System</title>
+
+    <!-- Bootstrap CSS -->
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@4.6.2/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+    />
+
+    <!-- Font Awesome -->
     <link
       rel="stylesheet"
-      href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
     />
+
+    <!-- Custom CSS -->
+    <!-- <link rel="stylesheet" href="css/styles.css" /> -->
     <style>
+      /* Global Styles */
+      :root {
+        --primary-color: #007bff;
+        --success-color: #28a745;
+        --warning-color: #ffc107;
+        --danger-color: #dc3545;
+        --info-color: #17a2b8;
+        --dark-color: #343a40;
+      }
+
       body {
-        background-color: #f8f9fa;
-        padding-top: 2rem;
-        padding-bottom: 2rem;
+        font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        min-height: 100vh;
+        padding-bottom: 50px;
       }
+
       .container {
-        max-width: 800px;
-        background: white;
+        max-width: 1400px;
+      }
+
+      /* Cards */
+      .card {
+        border-radius: 10px;
+        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        transition: transform 0.3s ease;
+      }
+
+      .card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 12px rgba(0, 0, 0, 0.15);
+      }
+
+      .card-header {
+        border-radius: 10px 10px 0 0 !important;
+        font-weight: 600;
+      }
+
+      /* Status Messages */
+      #status-message {
         border-radius: 8px;
-        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05);
+        font-weight: 500;
+        padding: 15px;
+        margin-bottom: 20px;
+        animation: slideDown 0.5s ease;
       }
-      .workflow-step {
-        display: none;
+
+      @keyframes slideDown {
+        from {
+          opacity: 0;
+          transform: translateY(-20px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
       }
-      .workflow-step.active {
-        display: block;
-      }
-      #capture-area {
-        display: flex;
-        justify-content: center;
-        align-items: center;
-        gap: 20px;
-        margin-top: 1rem;
-        flex-wrap: wrap;
-      }
-      /* Styles for the finger indicator */
-      #finger-indicator {
-        width: 160px;
-        height: 350px;
-        display: flex;
-        justify-content: center;
-        align-items: center;
-        text-align: center;
-        border: 2px solid #007bff;
-        border-radius: 5px;
-        background-color: #e7f3fe;
-        color: #004085;
-      }
-      #finger-indicator .finger-text {
-        font-weight: bold;
-        font-size: 1.2rem;
-      }
-      #finger-indicator img {
-        max-width: 100%;
-        max-height: 100%;
-        object-fit: contain;
-      }
-      /* Styles for the fingerprint scan display */
+
+      /* Fingerprint Display */
       #fingerprint-display {
-        width: 300px;
-        height: 350px;
-        border: 2px dashed #ccc;
+        background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+        border: 3px dashed #007bff;
+        border-radius: 10px;
+        min-height: 350px;
         display: flex;
-        justify-content: center;
         align-items: center;
-        background-color: #fff;
-        padding: 5px;
+        justify-content: center;
+        padding: 20px;
+        transition: all 0.3s ease;
       }
+
+      #fingerprint-display:hover {
+        border-color: #0056b3;
+        box-shadow: 0 0 20px rgba(0, 123, 255, 0.3);
+      }
+
       #fingerprint-display img {
         max-width: 100%;
-        max-height: 100%;
-        object-fit: contain;
+        max-height: 320px;
+        border-radius: 8px;
+        box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+        animation: fadeIn 0.5s ease;
       }
-      #quality-display {
-        margin-top: 1rem;
+
+      #fingerprint-display span {
+        font-size: 18px;
+        color: #6c757d;
       }
-      #reset-btn {
-        width: 100%;
+
+      @keyframes fadeIn {
+        from {
+          opacity: 0;
+          transform: scale(0.9);
+        }
+        to {
+          opacity: 1;
+          transform: scale(1);
+        }
+      }
+
+      /* Finger Indicator */
+      #finger-indicator {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        padding: 15px;
+        border-radius: 8px;
+        font-size: 18px;
+        font-weight: bold;
+        animation: pulse 2s infinite;
+      }
+
+      #finger-indicator div {
+        background: rgba(255, 255, 255, 0.95);
+        color: #333;
+        border-radius: 6px;
+      }
+
+      @keyframes pulse {
+        0%,
+        100% {
+          box-shadow: 0 0 0 0 rgba(102, 126, 234, 0.7);
+        }
+        50% {
+          box-shadow: 0 0 0 10px rgba(102, 126, 234, 0);
+        }
+      }
+
+      /* Workflow Steps */
+      .workflow-step {
+        animation: slideUp 0.5s ease;
+      }
+
+      @keyframes slideUp {
+        from {
+          opacity: 0;
+          transform: translateY(20px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      /* Buttons */
+      .btn {
+        border-radius: 6px;
+        font-weight: 500;
+        padding: 10px 20px;
+        transition: all 0.3s ease;
+      }
+
+      .btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+      }
+
+      .btn i {
+        margin-right: 5px;
+      }
+
+      /* Forms */
+      .form-control {
+        border-radius: 6px;
+        border: 2px solid #e0e0e0;
+        transition: border-color 0.3s ease;
+      }
+
+      .form-control:focus {
+        border-color: var(--primary-color);
+        box-shadow: 0 0 0 0.2rem rgba(0, 123, 255, 0.25);
+      }
+
+      /* Image Gallery */
+      #imageGallery {
+        gap: 15px;
+      }
+
+      #imageGallery img {
+        width: 150px;
+        height: 180px;
+        object-fit: cover;
+        border-radius: 8px;
+        border: 3px solid #007bff;
+        transition: all 0.3s ease;
+        cursor: pointer;
+      }
+
+      #imageGallery img:hover {
+        transform: scale(1.05);
+        box-shadow: 0 6px 12px rgba(0, 0, 0, 0.3);
+      }
+
+      /* Hand Diagram SVG */
+      .finger-svg {
+        transition: all 0.3s ease;
+        cursor: pointer;
+      }
+
+      .finger-svg.active {
+        fill: #28a745 !important;
+        stroke: #155724;
+        stroke-width: 3;
+        filter: drop-shadow(0 0 10px #28a745);
+      }
+
+      .finger-svg.current {
+        fill: #ffc107 !important;
+        stroke: #856404;
+        stroke-width: 3;
+        animation: fingerPulse 1.5s infinite;
+      }
+
+      @keyframes fingerPulse {
+        0%,
+        100% {
+          filter: drop-shadow(0 0 5px #ffc107);
+        }
+        50% {
+          filter: drop-shadow(0 0 15px #ffc107);
+        }
+      }
+
+      /* Reader Status */
+      #reader-status {
+        font-size: 14px;
+        margin-bottom: 0;
+      }
+
+      #reader-status.connected {
+        background-color: #d4edda;
+        border-color: #c3e6cb;
+        color: #155724;
+      }
+
+      #reader-status.disconnected {
+        background-color: #f8d7da;
+        border-color: #f5c6cb;
+        color: #721c24;
+      }
+
+      /* Progress Bar */
+      .progress {
+        height: 25px;
+        border-radius: 6px;
+      }
+
+      .progress-bar {
+        font-weight: bold;
+      }
+
+      /* Quality Box */
+      #qualityBox input {
+        background-color: #f8f9fa;
+        font-weight: bold;
+        text-align: center;
+      }
+
+      /* Navbar */
+      .navbar {
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+      }
+
+      /* Responsive Design */
+      @media (max-width: 768px) {
+        .container-fluid {
+          padding: 10px;
+        }
+
+        #fingerprint-display {
+          min-height: 250px;
+        }
+
+        .card {
+          margin-bottom: 15px;
+        }
+
+        #imageGallery img {
+          width: 120px;
+          height: 140px;
+        }
+      }
+
+      /* Loading Spinner */
+      .spinner {
+        display: inline-block;
+        width: 20px;
+        height: 20px;
+        border: 3px solid rgba(255, 255, 255, 0.3);
+        border-radius: 50%;
+        border-top-color: #fff;
+        animation: spin 1s ease-in-out infinite;
+      }
+
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      /* Tooltip Styles */
+      .tooltip-inner {
+        background-color: #333;
+        border-radius: 4px;
+      }
+
+      /* Accessibility */
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border-width: 0;
+      }
+
+      /* Print Styles */
+      @media print {
+        body {
+          background: white;
+        }
+
+        .btn,
+        #reset-btn {
+          display: none;
+        }
       }
     </style>
   </head>
   <body>
-    <div class="container card">
-      <div class="card-body">
-        <h1 class="card-title text-center mb-4">
-          Fingerprint Enrollment & Verification System
-        </h1>
+    <div class="container-fluid">
+      <!-- Header -->
+      <nav class="navbar navbar-dark bg-primary mb-4">
+        <div class="container">
+          <span class="navbar-brand mb-0 h1">
+            <i class="fas fa-fingerprint"></i> Biometric Authentication System
+          </span>
+          <button id="reset-btn" class="btn btn-outline-light btn-sm">
+            <i class="fas fa-redo"></i> Reset
+          </button>
+        </div>
+      </nav>
 
-        <!-- Global Status Message Display -->
+      <div class="container">
+        <!-- Status Message -->
         <div id="status-message" class="alert alert-info" role="alert">
-          Welcome! Please create a new user or select one to start verification.
+          Welcome! Please create a new user or select one for verification.
         </div>
 
-        <!-- User Management Section (Create or Verify) -->
-        <div id="user-management-section">
-          <div class="row">
-            <!-- New User Form -->
-            <div class="col-md-6 border-right">
-              <h5>Create New User</h5>
-              <form id="new-user-form">
+        <!-- Main Content -->
+        <div class="row">
+          <!-- Left Panel: User Management -->
+          <div class="col-md-6">
+            <div class="card mb-4">
+              <div class="card-header bg-success text-white">
+                <h5 class="mb-0">
+                  <i class="fas fa-user-plus"></i> New User Registration
+                </h5>
+              </div>
+              <div class="card-body">
+                <form id="new-user-form">
+                  <div class="form-group">
+                    <label for="name"
+                      >Full Name <span class="text-danger">*</span></label
+                    >
+                    <input
+                      type="text"
+                      class="form-control"
+                      id="name"
+                      placeholder="Enter full name"
+                      required
+                    />
+                  </div>
+
+                  <div class="form-group">
+                    <label for="dob"
+                      >Date of Birth <span class="text-danger">*</span></label
+                    >
+                    <input type="date" class="form-control" id="dob" required />
+                  </div>
+
+                  <div class="form-group">
+                    <label for="gender"
+                      >Gender <span class="text-danger">*</span></label
+                    >
+                    <select class="form-control" id="gender" required>
+                      <option value="">Select gender</option>
+                      <option value="male">Male</option>
+                      <option value="female">Female</option>
+                      <option value="other">Other</option>
+                    </select>
+                  </div>
+
+                  <button type="submit" class="btn btn-success btn-block">
+                    <i class="fas fa-user-plus"></i> Create User & Start
+                    Enrollment
+                  </button>
+                </form>
+              </div>
+            </div>
+
+            <!-- Reader Information -->
+            <div class="card mb-4">
+              <div class="card-header bg-info text-white">
+                <h5 class="mb-0">
+                  <i class="fas fa-scanner"></i> Scanner Information
+                </h5>
+              </div>
+              <div class="card-body">
                 <div class="form-group">
-                  <label for="name">Name</label>
+                  <label for="readersDropDown">Available Readers</label>
+                  <select class="form-control" id="readersDropDown">
+                    <option value="">Detecting readers...</option>
+                  </select>
+                </div>
+
+                <div id="reader-status" class="alert alert-secondary mt-2">
+                  <small
+                    ><i class="fas fa-info-circle"></i> Waiting for scanner
+                    detection...</small
+                  >
+                </div>
+
+                <div id="qualityBox" class="mt-3" style="display: none">
+                  <label>Sample Quality</label>
                   <input
                     type="text"
                     class="form-control"
-                    id="name"
-                    placeholder="e.g., John Doe"
-                    required
+                    id="qualityInputBox"
+                    readonly
                   />
                 </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Panel: Verification & Capture -->
+          <div class="col-md-6">
+            <div class="card mb-4">
+              <div class="card-header bg-warning text-dark">
+                <h5 class="mb-0">
+                  <i class="fas fa-check-circle"></i> User Verification
+                </h5>
+              </div>
+              <div class="card-body">
                 <div class="form-group">
-                  <label for="dob">Date of Birth</label>
-                  <input type="date" class="form-control" id="dob" required />
-                </div>
-                <div class="form-group">
-                  <label for="gender">Gender</label>
-                  <select class="form-control" id="gender" required>
-                    <option value="">Select...</option>
-                    <option value="Male">Male</option>
-                    <option value="Female">Female</option>
+                  <label for="user-list">Select Enrolled User</label>
+                  <select class="form-control" id="user-list">
+                    <option value="">Loading users...</option>
                   </select>
                 </div>
-                <button type="submit" class="btn btn-primary btn-block">
-                  Create User & Start Enrollment
+
+                <button
+                  id="start-verification-btn"
+                  class="btn btn-warning btn-block"
+                  disabled
+                >
+                  <i class="fas fa-fingerprint"></i> Start Verification
                 </button>
-              </form>
-            </div>
-            <!-- Existing Users & Verification -->
-            <div class="col-md-6">
-              <h5>Verify Existing User</h5>
-              <div class="form-group">
-                <label for="user-list">Select User</label>
-                <select id="user-list" class="form-control"></select>
               </div>
-              <button
-                id="start-verification-btn"
-                class="btn btn-success btn-block"
-                disabled
-              >
-                Verify Selected User
-              </button>
+            </div>
+
+            <!-- Capture Display -->
+            <div class="card mb-4">
+              <div class="card-header bg-dark text-white">
+                <h5 class="mb-0">
+                  <i class="fas fa-camera"></i> Fingerprint Capture
+                </h5>
+              </div>
+              <div class="card-body">
+                <!-- Finger Indicator -->
+                <div id="finger-indicator" class="text-center mb-3">
+                  <!-- Dynamic finger placement instructions -->
+                </div>
+
+                <!-- Fingerprint Display -->
+                <div id="fingerprint-display" class="fingerprint-viewer">
+                  <span class="text-muted"
+                    ><i class="fas fa-hand-point-up fa-3x"></i><br />Image will
+                    appear here</span
+                  >
+                </div>
+
+                <!-- Workflow Steps -->
+                <div
+                  id="capture-step"
+                  class="workflow-step mt-3"
+                  style="display: none"
+                >
+                  <div class="progress mb-2">
+                    <div
+                      id="capture-progress"
+                      class="progress-bar progress-bar-striped progress-bar-animated"
+                      role="progressbar"
+                      style="width: 0%"
+                    ></div>
+                  </div>
+
+                  <div class="text-center">
+                    <button id="stop-capture-btn" class="btn btn-danger">
+                      <i class="fas fa-stop"></i> Stop Capture
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Hand Diagram for Visual Guidance -->
+            <div class="card">
+              <div class="card-header bg-secondary text-white">
+                <h5 class="mb-0">
+                  <i class="fas fa-hand-paper"></i> Finger Guide
+                </h5>
+              </div>
+              <div class="card-body text-center">
+                <div id="hand-diagram">
+                  <svg width="250" height="300" viewBox="0 0 250 300">
+                    <!-- Left Hand SVG -->
+                    <g id="left-hand">
+                      <!-- Thumb -->
+                      <ellipse
+                        id="thumb-circle"
+                        cx="60"
+                        cy="180"
+                        rx="20"
+                        ry="35"
+                        fill="#e0e0e0"
+                        stroke="#333"
+                        stroke-width="2"
+                        class="finger-svg"
+                      />
+                      <text x="60" y="185" text-anchor="middle" font-size="10">
+                        Thumb
+                      </text>
+
+                      <!-- Forefinger -->
+                      <ellipse
+                        id="forefinger-circle"
+                        cx="110"
+                        cy="120"
+                        rx="18"
+                        ry="45"
+                        fill="#e0e0e0"
+                        stroke="#333"
+                        stroke-width="2"
+                        class="finger-svg"
+                      />
+                      <text x="110" y="125" text-anchor="middle" font-size="10">
+                        Index
+                      </text>
+
+                      <!-- Other fingers (decorative) -->
+                      <ellipse
+                        cx="150"
+                        cy="100"
+                        rx="18"
+                        ry="50"
+                        fill="#e0e0e0"
+                        stroke="#333"
+                        stroke-width="2"
+                      />
+                      <ellipse
+                        cx="190"
+                        cy="110"
+                        rx="18"
+                        ry="48"
+                        fill="#e0e0e0"
+                        stroke="#333"
+                        stroke-width="2"
+                      />
+                      <ellipse
+                        cx="225"
+                        cy="140"
+                        rx="16"
+                        ry="40"
+                        fill="#e0e0e0"
+                        stroke="#333"
+                        stroke-width="2"
+                      />
+
+                      <!-- Palm -->
+                      <path
+                        d="M 50 200 Q 80 250 150 260 Q 220 250 240 190 L 240 160 Q 180 180 150 180 Q 100 180 50 160 Z"
+                        fill="#e0e0e0"
+                        stroke="#333"
+                        stroke-width="2"
+                      />
+                    </g>
+                  </svg>
+                </div>
+                <small class="text-muted"
+                  >Place the highlighted finger on scanner</small
+                >
+              </div>
             </div>
           </div>
         </div>
 
-        <!-- Enrollment/Verification Workflow Sections -->
-        <div id="workflow-container" class="mt-4">
-          <!-- Reader Selection Step -->
-          <div id="reader-selection-step" class="workflow-step">
-            <h5 class="mb-3">Select Fingerprint Reader</h5>
-            <div class="form-group">
-              <select id="reader-select" class="form-control"></select>
-            </div>
-            <button id="refresh-readers-btn" class="btn btn-secondary">
-              Refresh List
-            </button>
-          </div>
-
-          <!-- Fingerprint Capture Step -->
-          <div id="capture-step" class="workflow-step">
-            <h5 id="capture-title" class="text-center">Scan Finger</h5>
-            <!-- Area containing both indicator and fingerprint display -->
-            <div id="capture-area">
-              <!-- Visual indicator for which finger to scan -->
-              <div id="finger-indicator">
-                <!-- Content will be injected by JavaScript -->
+        <!-- Gallery Section -->
+        <div class="row mt-4">
+          <div class="col-12">
+            <div class="card">
+              <div class="card-header bg-primary text-white">
+                <h5 class="mb-0">
+                  <i class="fas fa-images"></i> Captured Fingerprints Gallery
+                </h5>
               </div>
-              <!-- Display for the scanned fingerprint image -->
-              <div id="fingerprint-display">
-                <span>Image will appear here</span>
+              <div class="card-body">
+                <div id="imageGallery" class="d-flex flex-wrap">
+                  <p class="text-muted">No fingerprints captured yet</p>
+                </div>
               </div>
             </div>
-            <input
-              type="text"
-              id="quality-display"
-              class="form-control text-center"
-              placeholder="Scan Quality"
-              readonly
-            />
-            <button id="stop-capture-btn" class="btn btn-danger mt-2">
-              Stop Capture
-            </button>
           </div>
         </div>
-
-        <!-- Global Reset Button -->
-        <button id="reset-btn" class="btn btn-warning mt-3">
-          Reset Workflow
-        </button>
       </div>
     </div>
 
-    <!-- REQUIRED SCRIPT LIBRARIES -->
-    <!-- Socket.IO client library (must be before app.js) -->
-    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+    <!-- jQuery -->
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 
-    <!-- Your custom application logic -->
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@4.6.2/dist/js/bootstrap.bundle.min.js"></script>
+
+    <!-- Socket.IO Client -->
+    <script src="https://cdn.socket.io/4.6.1/socket.io.min.js"></script>
+
+    <!-- Digital Persona WebSDK -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/es6-promise/4.2.8/es6-promise.auto.min.js"></script>
+    <!-- <script src="https://cdnjs.cloudflare.com/ajax/libs/fetch/3.6.2/fetch.min.js"></script> -->
+    <!-- <script src="finger-print-helper/fingerprint.sdk.min.js"></script> -->
+
+    <script src="lib/jquery.min.js"></script>
+    <script src="lib/bootstrap.min.js"></script>
+    <script src="finger-print-helper/es6-shim.js"></script>
+    <script src="finger-print-helper/websdk.client.bundle.min.js"></script>
+    <script src="finger-print-helper/fingerprint.sdk.min.js"></script>
+    <!-- Main Application -->
     <script src="app.js"></script>
   </body>
 </html>
