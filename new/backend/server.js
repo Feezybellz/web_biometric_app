@@ -1,372 +1,227 @@
 // server.js
 const express = require("express");
-const http = require("http");
-const socketIO = require("socket.io");
-const mongoose = require("mongoose");
+const mysql = require("mysql2/promise");
 const cors = require("cors");
 const path = require("path");
 const fs = require("fs").promises;
-const { exec, execSync } = require("child_process");
-const { promisify } = require("util");
-
-const User = require("./models/User");
 const FingerprintService = require("./services/FingerprintService");
 
-const execPromise = promisify(exec);
+/*
+CREATE TABLE IF NOT EXISTS fingerprints (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id VARCHAR(255) NOT NULL,  -- Matches the ID from your other app
+    finger_name VARCHAR(50),
+    image_path VARCHAR(255),
+    template_path VARCHAR(255),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX (user_id) -- Important for fast verification lookups
+);
 
-// Get Windows host IP (WSL gateway)
-function getWindowsHostIP() {
-  try {
-    const ip = execSync("ip route show | grep -i default | awk '{ print $3}'")
-      .toString()
-      .trim();
-    return ip || "localhost";
-  } catch (error) {
-    console.error("Error detecting Windows IP:", error.message);
-    return "localhost";
-  }
-}
+*/
 
-// Configuration
 const PORT = 3000;
-const WINDOWS_HOST = getWindowsHostIP();
-const MONGODB_URI = `mongodb://${WINDOWS_HOST}:27017/fingerprint_system`;
-const UPLOAD_DIR = path.join(__dirname, "uploads");
-const TEMPLATE_DIR = path.join(__dirname, "templates");
+const DB_CONFIG = {
+  host: "localhost",
+  user: "root",
+  password: "vagrant",
+  database: "exhibit_app",
+};
 
-// Initialize Express app
+// Use resolve to guarantee absolute paths from the start
+const UPLOAD_DIR = path.resolve(__dirname, "uploads");
+const TEMPLATE_DIR = path.resolve(__dirname, "templates");
+
 const app = express();
-const server = http.createServer(app);
-const io = socketIO(server, {
-  cors: {
-    origin: "*",
-    methods: ["GET", "POST"],
-  },
-});
+const fingerprintService = new FingerprintService(UPLOAD_DIR, TEMPLATE_DIR);
 
-// Middleware
 app.use(cors());
 app.use(express.json({ limit: "50mb" }));
 app.use(express.urlencoded({ extended: true, limit: "50mb" }));
 app.use("/uploads", express.static(UPLOAD_DIR));
 
-// Create necessary directories
-async function initializeDirectories() {
+async function startServer() {
   try {
     await fs.mkdir(UPLOAD_DIR, { recursive: true });
     await fs.mkdir(TEMPLATE_DIR, { recursive: true });
-    console.log("✓ Directories initialized");
+    const connection = await mysql.createConnection(DB_CONFIG);
+    await connection.end();
+    app.listen(PORT, () => console.log(`✓ Server running on port ${PORT}`));
   } catch (error) {
-    console.error("Error creating directories:", error);
+    console.error("Startup Error:", error);
+    process.exit(1);
   }
 }
 
-// Connect to MongoDB
-mongoose
-  .connect(MONGODB_URI, {
-    useNewUrlParser: true,
-    useUnifiedTopology: true,
-  })
-  .then(() => console.log("✓ MongoDB connected"))
-  .catch((err) => console.error("MongoDB connection error:", err));
+// --- ROUTES ---
 
-// REST API Routes
-app.get("/users", async (req, res) => {
+// 1. ENROLL
+app.post("/api/enroll", async (req, res) => {
   try {
-    const users = await User.find().select("name isEnrolled createdAt");
-    res.json(users);
+    const { userId, fingerName, image } = req.body;
+    if (!userId || !image)
+      return res.status(400).json({ status: "error", message: "Missing data" });
+
+    const result = await fingerprintService.createTemplate(
+      userId,
+      fingerName || "unknown",
+      image
+    );
+
+    const connection = await mysql.createConnection(DB_CONFIG);
+    await connection.execute(
+      "INSERT INTO fingerprints (user_id, finger_name, image_path, template_path) VALUES (?, ?, ?, ?)",
+      [userId, fingerName, null, result.templatePath]
+    );
+    await connection.end();
+
+    res.json({ status: "success", message: "Enrolled", data: result });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    res.status(500).json({ status: "error", message: error.message });
   }
 });
 
-app.post("/users", async (req, res) => {
+// 2. VERIFY
+app.post("/api/verify", async (req, res) => {
   try {
-    const { name, dateOfBirth, gender } = req.body;
+    const { userId, image } = req.body;
+    if (!userId || !image)
+      return res.status(400).json({ status: "error", message: "Missing data" });
 
-    const user = new User({
-      name,
-      dateOfBirth: new Date(dateOfBirth),
-      gender,
-    });
+    const connection = await mysql.createConnection(DB_CONFIG);
+    const [enrolled] = await connection.execute(
+      "SELECT finger_name, template_path FROM fingerprints WHERE user_id = ?",
+      [userId]
+    );
+    await connection.end();
 
-    await user.save();
-    res.status(201).json(user);
+    if (enrolled.length === 0)
+      return res
+        .status(404)
+        .json({ status: "failed", message: "No fingerprints found" });
+
+    const result = await fingerprintService.match(userId, image, enrolled);
+    if (result.match)
+      res.json({ status: "success", message: "Verified", data: result });
+    else
+      res
+        .status(401)
+        .json({ status: "failed", message: "No match", data: result });
   } catch (error) {
-    res.status(400).json({ message: error.message });
+    res.status(500).json({ status: "error", message: error.message });
   }
 });
 
-app.get("/users/:id", async (req, res) => {
+// 3. DELETE FINGERPRINT(S)
+// Body: { "userId": 1, "fingerName": "right-thumb" } (Optional fingerName to delete specific finger)
+app.delete("/api/fingerprint", async (req, res) => {
   try {
-    const user = await User.findById(req.params.id);
-    if (!user) return res.status(404).json({ message: "User not found" });
-    res.json(user);
-  } catch (error) {
-    res.status(500).json({ message: error.message });
-  }
-});
+    const { userId, fingerName } = req.body;
+    // Validate input to be strictly integers/strings
+    if (!userId || isNaN(userId))
+      return res
+        .status(400)
+        .json({ status: "error", message: "Invalid userId" });
 
-// WebSocket Connection Management
-const activeSessions = new Map();
+    const connection = await mysql.createConnection(DB_CONFIG);
 
-io.on("connection", (socket) => {
-  console.log(`Client connected: ${socket.id}`);
+    let query = "SELECT template_path FROM fingerprints WHERE user_id = ?";
+    let params = [userId];
 
-  const session = {
-    socketId: socket.id,
-    userId: null,
-    currentFinger: null,
-    captureCount: 0,
-    mode: null, // 'enrollment' or 'verification'
-    fingerprintService: new FingerprintService(
-      socket,
-      UPLOAD_DIR,
-      TEMPLATE_DIR
-    ),
-  };
+    if (fingerName) {
+      query += " AND finger_name = ?";
+      params.push(fingerName);
+    }
 
-  activeSessions.set(socket.id, session);
+    const [rows] = await connection.execute(query, params);
 
-  // Start Enrollment
-  socket.on("start_enrollment", async (data) => {
-    try {
-      const { userId } = data;
-      const user = await User.findById(userId);
-
-      if (!user) {
-        socket.emit("status", { message: "User not found", type: "danger" });
-        return;
-      }
-
-      session.userId = userId;
-      session.mode = "enrollment";
-      session.currentFinger = "thumb";
-      session.captureCount = 0;
-
-      // Start capture with fingerprint scanner
-      await session.fingerprintService.startCapture(
-        userId,
-        "thumb",
-        async (fingerprintData) => {
-          await handleEnrollmentCapture(session, user, fingerprintData);
-        }
-      );
-    } catch (error) {
-      console.error("Enrollment error:", error);
-      socket.emit("status", {
-        message: `Error: ${error.message}`,
-        type: "danger",
+    if (rows.length === 0) {
+      await connection.end();
+      return res.json({
+        status: "success",
+        message: "No records found to delete",
       });
     }
-  });
 
-  // Start Verification
-  socket.on("start_verification", async (data) => {
-    try {
-      const { userId } = data;
-      const user = await User.findById(userId);
+    // Pass paths to secure delete function
+    const filePaths = rows.map((row) => row.template_path);
+    await fingerprintService.deleteTemplates(filePaths);
 
-      if (!user || !user.isEnrolled) {
-        socket.emit("status", { message: "User not enrolled", type: "danger" });
-        return;
-      }
+    let deleteQuery = "DELETE FROM fingerprints WHERE user_id = ?";
+    let deleteParams = [userId];
 
-      session.userId = userId;
-      session.mode = "verification";
-
-      await session.fingerprintService.startCapture(
-        userId,
-        "verify",
-        async (fingerprintData) => {
-          await handleVerificationCapture(session, user, fingerprintData);
-        }
-      );
-    } catch (error) {
-      console.error("Verification error:", error);
-      socket.emit("status", {
-        message: `Error: ${error.message}`,
-        type: "danger",
-      });
-    }
-  });
-
-  // Add this socket event handler in the io.on('connection') section
-
-  socket.on("fingerprint_captured", async (data) => {
-    const session = activeSessions.get(socket.id);
-    if (!session || !session.fingerprintService.isCapturing) return;
-
-    try {
-      const { base64Image } = data;
-      const user = await User.findById(session.userId);
-
-      const fingerprintData =
-        await session.fingerprintService.processFingerprintImage(
-          session.userId,
-          session.currentFinger || "verify",
-          base64Image
-        );
-
-      // Route to appropriate handler
-      if (session.mode === "enrollment") {
-        await handleEnrollmentCapture(session, user, fingerprintData);
-      } else if (session.mode === "verification") {
-        await handleVerificationCapture(session, user, fingerprintData);
-      }
-    } catch (error) {
-      console.error("Fingerprint processing error:", error);
-      socket.emit("status", {
-        message: `Processing error: ${error.message}`,
-        type: "danger",
-      });
-    }
-  });
-
-  // Stop Capture
-  socket.on("stop_capture", () => {
-    if (session.fingerprintService) {
-      session.fingerprintService.stopCapture();
-    }
-  });
-
-  // Disconnect
-  socket.on("disconnect", () => {
-    console.log(`Client disconnected: ${socket.id}`);
-    if (session.fingerprintService) {
-      session.fingerprintService.stopCapture();
-    }
-    activeSessions.delete(socket.id);
-  });
-});
-
-// Enrollment Handler
-async function handleEnrollmentCapture(session, user, fingerprintData) {
-  const { imagePath, templatePath, base64Image } = fingerprintData;
-
-  session.captureCount++;
-
-  // Send image to frontend
-  session.fingerprintService.socket.emit("fingerprint_image", {
-    image: `data:image/png;base64,${base64Image}`,
-  });
-
-  // Save fingerprint data
-  user.fingerprints.push({
-    finger: session.currentFinger,
-    templatePath,
-    imagePath,
-    capturedAt: new Date(),
-  });
-
-  await user.save();
-
-  // Check if we need 3 captures per finger
-  if (session.captureCount >= 3) {
-    if (session.currentFinger === "thumb") {
-      // Move to forefinger
-      session.currentFinger = "forefinger";
-      session.captureCount = 0;
-
-      session.fingerprintService.socket.emit("enrollment_step", {
-        step: "forefinger",
-      });
-
-      // Restart capture for forefinger
-      await session.fingerprintService.startCapture(
-        user._id,
-        "forefinger",
-        async (fpData) => {
-          await handleEnrollmentCapture(session, user, fpData);
-        }
-      );
-    } else {
-      // Enrollment complete
-      user.isEnrolled = true;
-      user.enrolledAt = new Date();
-      await user.save();
-
-      session.fingerprintService.stopCapture();
-      session.fingerprintService.socket.emit("enrollment_complete", {});
-      session.fingerprintService.socket.emit("status", {
-        message: "Enrollment completed successfully!",
-        type: "success",
-      });
-    }
-  }
-}
-
-// Verification Handler
-async function handleVerificationCapture(session, user, fingerprintData) {
-  const { templatePath } = fingerprintData;
-
-  try {
-    // Compare against all enrolled fingerprints
-    let bestMatch = { score: 0, finger: null };
-
-    for (const enrolledFp of user.fingerprints) {
-      const score = await compareFingerprints(
-        templatePath,
-        enrolledFp.templatePath
-      );
-
-      if (score > bestMatch.score) {
-        bestMatch = { score, finger: enrolledFp.finger };
-      }
+    if (fingerName) {
+      deleteQuery += " AND finger_name = ?";
+      deleteParams.push(fingerName);
     }
 
-    const THRESHOLD = 40; // Adjust based on your security needs
-    const isMatch = bestMatch.score >= THRESHOLD;
+    await connection.execute(deleteQuery, deleteParams);
+    await connection.end();
 
-    // Update user verification records
-    user.verificationAttempts += 1;
-    if (isMatch) {
-      user.lastVerifiedAt = new Date();
-    }
-    await user.save();
-
-    session.fingerprintService.stopCapture();
-    session.fingerprintService.socket.emit("verification_result", {
-      match: isMatch,
-      score: bestMatch.score,
-      threshold: THRESHOLD,
-      message: isMatch
-        ? `✓ Verified! Match score: ${bestMatch.score}`
-        : `✗ Not verified. Score: ${bestMatch.score} (threshold: ${THRESHOLD})`,
+    res.json({
+      status: "success",
+      message: `Deleted ${rows.length} fingerprint records`,
     });
   } catch (error) {
-    console.error("Verification comparison error:", error);
-    session.fingerprintService.socket.emit("status", {
-      message: "Verification failed",
-      type: "danger",
-    });
+    console.error("Delete Error:", error);
+    res.status(500).json({ status: "error", message: error.message });
   }
-}
+});
 
-// NBIS Fingerprint Comparison using BOZORTH3
-async function compareFingerprints(template1Path, template2Path) {
+// 4. GET ENROLLMENT STATUS
+// Returns status object: { "right-thumb": 1, "right-index": 0.5, ... }
+app.get("/api/status/:userId", async (req, res) => {
   try {
-    const bozorth3Path = "/usr/local/nbis/bin/bozorth3";
-    const command = `${bozorth3Path} ${template1Path} ${template2Path}`;
-    // const command = `bozorth3 ${template1Path} ${template2Path}`;
-    const { stdout } = await execPromise(command);
+    const { userId } = req.params;
+    const connection = await mysql.createConnection(DB_CONFIG);
 
-    const score = parseInt(stdout.trim());
-    return isNaN(score) ? 0 : score;
+    // Get count of fingerprints grouped by finger name
+    const [rows] = await connection.execute(
+      "SELECT finger_name, COUNT(*) as count FROM fingerprints WHERE user_id = ? GROUP BY finger_name",
+      [userId]
+    );
+    await connection.end();
+
+    // Standard Finger List (You can expand this list as needed)
+    const allFingers = [
+      "left-thumb",
+      "left-forefinger",
+      "left-middle",
+      "left-ring",
+      "left-pinky",
+      "right-thumb",
+      "right-forefinger",
+      "right-middle",
+      "right-ring",
+      "right-pinky",
+    ];
+
+    let statusObj = {};
+
+    // 1. Initialize all to 0
+    allFingers.forEach((f) => (statusObj[f] = 0));
+
+    // 2. Update based on DB counts
+    rows.forEach((row) => {
+      const count = row.count;
+      const finger = row.finger_name;
+
+      if (count >= 3) {
+        statusObj[finger] = 1; // Complete (Green)
+      } else if (count >= 1) {
+        statusObj[finger] = 0.5; // Partial (Yellow)
+      } else {
+        statusObj[finger] = 0; // Empty (Gray)
+      }
+    });
+
+    res.json({
+      status: "success",
+      data: statusObj,
+    });
   } catch (error) {
-    console.error("BOZORTH3 comparison error:", error);
-    return 0;
+    console.error("Status Error:", error);
+    res.status(500).json({ status: "error", message: error.message });
   }
-}
-
-// Start server
-async function startServer() {
-  await initializeDirectories();
-
-  server.listen(PORT, () => {
-    console.log(`✓ Server running on http://localhost:${PORT}`);
-    console.log(`✓ WebSocket server ready`);
-  });
-}
+});
 
 startServer();
